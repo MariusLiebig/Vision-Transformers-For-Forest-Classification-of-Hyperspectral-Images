@@ -1,0 +1,137 @@
+seed: 42
+data:
+  module: drone
+  train_val_dir_cube: ../Drone/cube
+  train_val_dir_labels: ../Drone/labels
+  patch_size: 13
+  normalization: standard
+  spectral_crop:
+    enabled: false
+    wavelengths_file: wavelengths.npy
+    min_nm: 400.0
+    max_nm: 800.0
+  split:
+    mode: spatial_disjoint
+    train_per_class:
+    - 0.2
+    - 0.2
+    - 0.2
+    - 0.2
+    - 0.2
+    - 0.2
+    - 0.2
+    - 0.2
+    - 0.2
+    val_per_class: 0.2
+    train_ratio: 0.05
+    val_ratio: 0.2
+    spatial:
+      block_size: 32
+      train_ratio: 0.6
+      val_ratio: 0.2
+      test_ratio: 0.2
+      buffer: null
+      match_train_distribution: true
+  ignore_label: 0
+  class_names:
+  - unlabeled
+  - agriculture
+  - other vegetation
+  - water
+  - road
+  - pine
+  - deciduous
+  - spruce
+  - marsh
+  - logging field
+  batch_size: 64
+  num_workers: 4
+  train_n_batches: 1024
+model:
+  name: spectralformer_patchwise_v3
+  band_group_size: 9
+  band_group_stride: 1
+  embed_dim: 32
+  depth: 4
+  num_heads: 4
+  mlp_ratio: 0.125
+  dropout: 0.1
+  attn_dropout: 0.0
+  use_caf: true
+  use_gse: true
+  caf_per_channel: false
+  use_gaussian_bias: false
+  gaussian_init_sigma: 1.0
+  num_classes: 0
+  trm_inner_steps: 6
+  trm_outer_steps: 3
+  trm_tiny_depth: 1
+  trm_detach_states: true
+  trm_deep_supervision: true
+optim:
+  optimizer: adamw
+  lr: 0.0005
+  weight_decay: 0.0
+  momentum: 0.9
+  scheduler: cosine
+  step_size: 50
+  step_gamma: 0.9
+  warmup_epochs: 0
+trainer:
+  max_epochs: 500
+  accelerator: auto
+  devices: 1
+  precision: 32
+  deterministic: true
+  gradient_clip_val: 0.0
+  log_every_n_steps: 20
+  early_stopping_patience: 10
+  monitor_metric: val_aa
+  mode: max
+# 10-fold cross-validation. Set enabled: true to run it instead of a single run.
+# mode: spatial_kfold  -> spatially-grouped, patch-disjoint folds (recommended
+#   for the Drone: whole block_size tiles are grouped into folds, so train/test
+#   never share patch context -> no spatial leakage).
+# mode: stratified (or omit) -> pixel-level StratifiedKFold (random pixels);
+#   simpler but optimistic for overlapping-patch data.
+# block_size is set large vs patch_size so the patch-disjoint buffer (= ps-1)
+# does not eat most of each test tile; it overrides data.split.spatial.block_size
+# for the CV only.
+cross_validation:
+  enabled: false
+  mode: spatial_kfold
+  n_folds: 10
+  val_ratio: 0.1
+  block_size: 96
+mlflow:
+  tracking_uri: ./mlruns
+  experiment_name: Drone
+  run_name: V3
+infer:
+  tracking_uri: ./mlruns
+  experiment_id: 943838733104419672
+  checkpoint: null
+  run_id: 4c2ec40fe69d4379913726ae0232a46f
+  experiment_name: Drone Infer
+  run_name: F8
+  batch_size: 256
+  num_workers: 4
+  use_threshold: false
+  use_train_split: true
+  # Collapsed confusion matrix / maps: keep the tree classes individual and fold
+  # every non-tree class into one Background class. Indices are in the model's
+  # remapped label space (after ignore_label=0 is dropped):
+  # 0 agriculture, 1 other vegetation, 2 water, 3 road, 4 pine, 5 deciduous,
+  # 6 spruce, 7 marsh, 8 logging field -> trees = pine(4), deciduous(5), spruce(6).
+  collapsed_views:
+  - name: trees_only
+    keep_individual:
+    - 4
+    - 5
+    - 6
+    background_label: Background
+    
+data_infer:
+  module: Drone_test
+  cube: ../Drone/cube
+  labels: ../Drone/labels

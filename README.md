@@ -1,1 +1,189 @@
-# Vision-Transformers-For-Forest-Classification-of-Hyperspectral-Images
+# ViT_IP — SpectralFormer Hyperspectral Image Classification
+
+PyTorch Lightning implementation of SpectralFormer-family models for pixel-
+and patch-wise classification of hyperspectral images, with experiment
+tracking via MLflow. Three datasets are supported out of the box:
+
+* **IP** — Indian Pines (`.mat` cube + ground truth)
+* **Drone** — drone-acquired hyperspectral cubes (`.npy` cubes + labels)
+* **Hypso** — HYPSO satellite cubes with soft (fractional) labels (`.npy`)
+
+Each dataset has its own config file at the repo root: [config_IP.yaml](config_IP.yaml),
+[config_Drone.yaml](config_Drone.yaml), [config_Hypso.yaml](config_Hypso.yaml)
+(plus [config_Drone_soft.yaml](config_Drone_soft.yaml) for soft-labelled Drone
+data).
+
+## Setup
+
+Install dependencies from [requirements.txt](requirements.txt):
+
+```bash
+pip install -r requirements.txt
+```
+
+`requirements.txt` pins the `torch` version but not the CPU/CUDA build — `pip`
+will default to a CPU wheel. If you need a CUDA build, install `torch`
+separately first following the
+[PyTorch install instructions](https://pytorch.org/get-started/locally/),
+then run the command above (pip will leave the already-installed `torch`
+alone as long as the version matches).
+
+All commands below are run from the repository root.
+
+## Data layout
+
+Each config points at the data through `data.train_val_dir_cube` /
+`data.train_val_dir_labels` (Drone, Hypso) or `data.image_path` / `data.gt_path`
+(IP). The paths in the checked-in configs are examples — point them at your
+own data before training.
+
+### Indian Pines (`config_IP.yaml`)
+
+A single `.mat` cube and a single `.mat` ground-truth file:
+
+```yaml
+data:
+  image_path: /path/to/Indian_pines_corrected.mat
+  gt_path: /path/to/Indian_pines_gt.mat
+  image_key: indian_pines_corrected
+  gt_key: indian_pines_gt
+```
+
+### Drone (`config_Drone.yaml`)
+
+A directory of `.npy` cubes (`H, W, B`) and a matching directory of `.npy`
+label maps (`H, W`), one pair per scene. Files are paired by stripping common
+tokens (`cube`, `label`, `gt`, …) from filenames, so `scene1_cube.npy` pairs
+with `scene1_labels.npy`:
+
+```yaml
+data:
+  train_val_dir_cube: ../Drone/cube
+  train_val_dir_labels: ../Drone/labels
+```
+
+i.e. by default the repo expects a sibling `Drone/` folder next to this repo
+(`../Drone/cube/*.npy`, `../Drone/labels/*.npy`).
+
+### Hypso (`config_Hypso.yaml`)
+
+Same `.npy` cube/label directory structure as Drone, but labels are soft
+(fractional class-mass) arrays and splitting is scene-aware
+(`split.mode: leave_cubes_out`, holding whole cubes out for test/val):
+
+```yaml
+data:
+  train_val_dir_cube: /path/to/cube_copy/
+  train_val_dir_labels: /path/to/labels_fixed/
+```
+
+## Training
+
+Training is launched via `src/train.py`, passing the dataset's config file.
+Any config value can be overridden on the command line with dotted
+`key=value` overrides (OmegaConf dotlist syntax).
+
+```bash
+# Indian Pines
+python -m src.train --config config_IP.yaml
+
+# Drone
+python -m src.train --config config_Drone.yaml
+
+# Hypso
+python -m src.train --config config_Hypso.yaml
+
+# Drone with soft labels
+python -m src.train --config config_Drone_soft.yaml
+```
+
+Override examples:
+
+```bash
+python -m src.train --config config_IP.yaml model.name=spectralformer_trm trainer.max_epochs=100
+```
+
+The model variant is selected via `model.name`; see `MODEL_REGISTRY` in
+[src/models/lit_module.py](src/models/lit_module.py) for all available names
+(e.g. `spectralformer`, `spectralformer_patchwise`,
+`spectralformer_patchwise_v3`, `spectralformer_qxx`, `spectralformer_trm`,
+`spectralformer_trm_qxx`, `vit`, ...).
+
+### Cross-validation
+
+Set `cross_validation.enabled: true` (or `data.split.mode` to a k-fold mode)
+to run stratified or spatial k-fold CV instead of a single train/val/test run;
+set `cross_validation.mode: loco` for leave-one-cube-out CV (Hypso/Drone,
+scene-based). Both run the same `src.train` entry point and log one MLflow run
+per fold plus a summary run with mean/std metrics.
+
+## Inference
+
+Inference loads a trained checkpoint from an MLflow run (or a direct `.ckpt`
+path) and runs it over new data, via `src/infer.py`:
+
+```bash
+python -m src.infer --config config_IP.yaml
+```
+
+Key fields under `infer:` in the config:
+
+* `run_id` — the MLflow run id to load the checkpoint and training config from
+  (the training run's `resolved_config.yaml` artifact is merged in
+  automatically unless `infer.use_resolved_config: false`).
+* `checkpoint` — optional explicit checkpoint artifact path/filename; if
+  `null`, the best (or last) `.ckpt` from the run is picked automatically.
+* `ckpt_path` — set this instead of `run_id`/`checkpoint` to load a local
+  `.ckpt` file directly, bypassing MLflow lookup.
+* `tracking_uri`, `experiment_name`, `run_name` — where the **inference** run
+  itself gets logged (separate from the training experiment).
+
+The data to run inference on is configured under `data_infer:`:
+
+```yaml
+data_infer:
+  module: drone           # indian_pines / drone / soft_hypso
+  cube: ../Drone/cube      # or a single file for unlabelled inference
+  labels: ../Drone/labels  # omit for unlabelled inference (predictions only)
+```
+
+If `data_infer.labels` is omitted, inference runs in unlabelled mode (no
+metrics/confusion matrices — just predicted classification maps). Override on
+the command line the same way as training, e.g.:
+
+```bash
+python -m src.infer --config config_Drone.yaml infer.run_id=<mlflow_run_id> data_infer.cube=/path/to/new_cube
+```
+
+Each inference run logs OA/AA/Kappa, confusion matrices, and classification
+maps (predictions vs. ground truth) back to MLflow as metrics/artifacts.
+
+## MLflow
+
+All training and inference runs log to MLflow under `mlflow.tracking_uri`
+(training) / `infer.tracking_uri` (inference) in each config — by default
+`./mlruns`, a local file store created relative to wherever you launch the
+command from.
+
+To browse runs, metrics, and logged artifacts (resolved configs, parameter
+tables, confusion matrices, classification maps) in the MLflow UI:
+
+```bash
+mlflow ui --backend-store-uri ./mlruns
+```
+
+Then open `http://localhost:5000`. Each run is grouped under
+`mlflow.experiment_name` (training) / `infer.experiment_name` (inference) from
+the config, with the `run_name` as the run's display name.
+
+To point a run at a shared/remote tracking server instead of the local file
+store, set `mlflow.tracking_uri` (and `infer.tracking_uri`) to that server's
+URL, e.g. `http://my-mlflow-server:5000`.
+
+## Other utilities
+
+* `python -m src.count_parameters --config <config>` — print total/trainable
+  parameter counts for the model configured in a YAML file (or pass
+  `--model`/`--bands`/`--num-classes`/... directly).
+* `python -m src.tune --config <config>` — hyperparameter tuning entry point
+  ([src/tune.py](src/tune.py)).

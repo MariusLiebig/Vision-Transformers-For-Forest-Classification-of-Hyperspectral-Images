@@ -1,0 +1,184 @@
+seed: 42
+data:
+  module: soft_hypso
+  train_val_dir_cube: /home/mariulie/data_soft/cube_copy/
+  train_val_dir_labels: /home/mariulie/data_soft/labels_fixed/
+  patch_size: 5
+  normalization: standard
+  l2_normalize_spectrum: false
+  global_normalization: false
+  scene_balanced_sampler: false
+  augment:
+    flip_h: true
+    flip_v: true
+    rot90: true
+    brightness_jitter: 0.0
+    band_gain_jitter: 0.0
+    gaussian_noise_std: 0.0
+    band_dropout_prob: 0.0
+    band_dropout_size: 5
+    scene_radiometric:
+      enabled: false
+      strength: 2.0
+      band_smooth_sigma: 5.0
+  ignore_last_n_classes: 2
+  label_mass_threshold: 0.0
+  split:
+    mode: leave_cubes_out
+    train_per_class:
+    - 40000
+    - 40000
+    - 40000
+    - 20000
+    - 20000
+    - 40000
+    - 40000
+    - 40000
+    - 40000
+    - 40000
+    val_per_class: 20000
+    train_ratio: 0.8
+    val_ratio: 0.1
+    held_out_cubes:
+    - mjosa_2024-08-11T10-03-19Z
+    val_cubes:
+    - mjosa_2024_2-08-11T10-03-19Z
+    spatial:
+      block_size: 64
+      train_ratio: 0.4
+      val_ratio: 0.1
+      test_ratio: 0.5
+      buffer: null
+      match_train_distribution: false
+  batch_size: 128
+  num_workers: 4
+  train_n_batches: 1024
+  val_n_batches: 1024
+  ignore_label: 9, 10
+  class_names:
+  - Spruce
+  - Pine
+  - Deciduous
+  - Water
+  - Clouds
+  - City
+  - Agriculture
+  - Other vegetation
+  - Marsh
+  - Glacier
+  - Unlabelled
+model:
+  name: spectralformer_patchwise_v3
+  band_group_size: 9
+  band_group_stride: 1
+  embed_dim: 32
+  depth: 4
+  num_heads: 4
+  mlp_ratio: 0.125
+  dropout: 0.0
+  attn_dropout: 0.1
+  use_caf: true
+  use_gse: true
+  caf_per_channel: false
+  use_gaussian_bias: false
+  gaussian_init_sigma: 1.0
+  spatial_depth: 1
+  spatial_num_heads: 4
+  num_classes: 0
+  trm_inner_steps: 3
+  trm_outer_steps: 2
+  trm_tiny_depth: 1
+  trm_detach_states: true
+  trm_deep_supervision: true
+optim:
+  optimizer: adamw
+  lr: 0.0005135590045843546
+  weight_decay: 7.401316674809409e-05
+  momentum: 0.9
+  scheduler: cosine
+  step_size: 50
+  step_gamma: 0.8
+  warmup_epochs: 0
+  weighted_ce_loss: true
+  class_weights:
+  - 2.0
+  - 2.5
+  - 3.5
+  - 1.0
+  - 1.0
+  - 1.0
+  - 1.0
+  - 1.0
+  - 1.0
+  purity_loss_alpha: 0
+  specmix_alpha: 0
+  forest_entropy_coeff: 0.0
+  forest_class_indices:
+  - 0
+  - 1
+  - 2
+  num_scenes: 20
+  adv_lambda: 0.1
+  collapsed_views:
+  - name: trees_water_clouds
+    keep_individual:
+    - 0
+    - 1
+    - 2
+    - 3
+    - 4
+    exclude_classes: []
+  - name: trees_only
+    keep_individual:
+    - 0
+    - 1
+    - 2
+    exclude_classes: []
+trainer:
+  max_epochs: 10000
+  accelerator: auto
+  devices: 1
+  precision: 32
+  deterministic: true
+  gradient_clip_val: 0.0
+  log_every_n_steps: 20
+  early_stopping_patience: 30
+  test_every_epoch: false
+  monitor_metric: val_collapsed_trees_only_aa
+  mode: max
+mlflow:
+  tracking_uri: ./mlruns
+  experiment_name: Hypso_sweep
+  run_name: trm_reduction
+data_infer:
+  module: soft_hypso
+  cube: /home/mariulie/data_soft/cube_test/
+  labels: /home/mariulie/data_soft/labels_fixed/
+infer:
+  tracking_uri: ./mlruns
+  experiment_id: 337284611556303879
+  checkpoint: null
+  run_id: 11db2a0ca942432cb4b8f85578151491
+  experiment_name: Infer Hypso
+  run_name: test_infer
+  batch_size: 256
+  num_workers: 4
+  use_threshold: true
+  collapsed_views:
+  - name: trees_water_clouds
+    keep_individual:
+    - 0
+    - 1
+    - 2
+    - 3
+    - 4
+    background_label: Background
+  - name: trees_only
+    keep_individual:
+    - 0
+    - 1
+    - 2
+    background_label: Background
+cross_validation:
+  enabled: false
+  mode: loco

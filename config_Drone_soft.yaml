@@ -1,0 +1,117 @@
+seed: 42
+data:
+  module: soft_hypso
+  # Overridden per resolution factor on the command line, e.g.
+  #   data.train_val_dir_cube=../Drone/soft_res/f4/cube
+  #   data.train_val_dir_labels=../Drone/soft_res/f4/labels
+  train_val_dir_cube: ../Drone/soft_res/f1/cube
+  train_val_dir_labels: ../Drone/soft_res/f1/labels
+  patch_size: 13
+  normalization: standard
+  # Drone cubes keep all 224 bands (the leading-band drop is Hypso-specific).
+  drop_leading_bands: 0
+  # Soft labels already cover exactly the 9 real classes; keep all of them.
+  ignore_last_n_classes: 0
+  # A coarse pixel needs at least this much labelled mass to be used.
+  label_mass_threshold: 0.0
+  purity_threshold: 0.0
+  split:
+    mode: spatial_disjoint
+    train_per_class: [0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2]
+    val_per_class: 0.2
+    train_ratio: 0.05
+    val_ratio: 0.2
+    spatial:
+      block_size: 32
+      train_ratio: 0.6
+      val_ratio: 0.2
+      test_ratio: 0.2
+      buffer: null
+      match_train_distribution: true
+  ignore_label: 0
+  class_names:
+  - agriculture
+  - other vegetation
+  - water
+  - road
+  - pine
+  - deciduous
+  - spruce
+  - marsh
+  - logging field
+  batch_size: 64
+  num_workers: 4
+  train_n_batches: 128
+model:
+  name: spectralformer_patchwise
+  band_group_size: 5
+  band_group_stride: 1
+  embed_dim: 64
+  depth: 1
+  num_heads: 4
+  mlp_ratio: 4
+  dropout: 0.1
+  attn_dropout: 0.0
+  use_caf: true
+  use_gse: true
+  caf_per_channel: false
+  use_gaussian_bias: false
+  gaussian_init_sigma: 1.0
+  num_classes: 0
+optim:
+  optimizer: adamw
+  lr: 0.0005
+  weight_decay: 0.0
+  momentum: 0.9
+  scheduler: cosine
+  step_size: 50
+  step_gamma: 0.5
+  warmup_epochs: 0
+trainer:
+  max_epochs: 40
+  accelerator: auto
+  devices: 1
+  precision: 32
+  deterministic: true
+  gradient_clip_val: 1.0
+  log_every_n_steps: 20
+  early_stopping_patience: 8
+  monitor_metric: val_aa
+  mode: max
+mlflow:
+  tracking_uri: ./mlruns
+  experiment_name: Drone_resolution
+  run_name: f1
+infer:
+  tracking_uri: ./mlruns
+  experiment_id: 933367113549717084
+  checkpoint: null
+  run_id: 7544e9867a944f7b9ad1bf5619afd26c
+  experiment_name: Drone Infer
+  run_name: F8
+  batch_size: 256
+  num_workers: 4
+  use_threshold: false
+  use_train_split: true
+  # Collapsed confusion matrix / maps: keep the tree classes individual and fold
+  # every non-tree class into one Background class. Indices are in the model's
+  # remapped label space (after ignore_label=0 is dropped):
+  # 0 agriculture, 1 other vegetation, 2 water, 3 road, 4 pine, 5 deciduous,
+  # 6 spruce, 7 marsh, 8 logging field -> trees = pine(4), deciduous(5), spruce(6).
+  collapsed_views:
+  - name: trees_only
+    keep_individual:
+    - 4
+    - 5
+    - 6
+    background_label: Background
+    
+data_infer:
+  # Reproduce the model's own test result: evaluate on the exact data it was
+  # trained/tested on (the f8 soft set), via the soft_hypso module so the
+  # 9-channel soft labels load and the spatial_disjoint test split (seed 42)
+  # is reproduced. Point at ../Drone/cube + ../Drone/labels with module
+  # Drone_test instead to test cross-resolution generalisation on full-res.
+  module: soft_hypso
+  cube: ../Drone/soft_res/f4/cube
+  labels: ../Drone/soft_res/f4/labels
