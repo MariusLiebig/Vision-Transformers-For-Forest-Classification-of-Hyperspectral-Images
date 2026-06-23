@@ -1,0 +1,99 @@
+seed: 42
+data:
+  image_path: /home/mariulie/HSI_data/Indian_pines_corrected.mat
+  gt_path: /home/mariulie/HSI_data/Indian_pines_gt.mat
+  image_key: indian_pines_corrected
+  gt_key: indian_pines_gt
+  patch_size: 1
+  normalization: minmax
+  split:
+    mode: tr_te_mat
+    tr_te_path: /home/mariulie/Vision-Transformers-For-Forest-Classification-of-Hyperspectral-Images/labeling/Indian_Pines/IndianPine.mat
+    tr_key: TR
+    te_key: TE
+    val_ratio: 0.0
+  class_names:
+  - Alfalfa
+  - Corn-notill
+  - Corn-mintill
+  - Corn
+  - Grass-pasture
+  - Grass-trees
+  - Grass-pasture-mowed
+  - Hay-windrowed
+  - Oats
+  - Soybean-notill
+  - Soybean-mintilly
+  - Soybean-clean
+  - Wheat
+  - Woods
+  - Buildings-Grass-Trees-Drives
+  - Stone-Steel-Towers
+  batch_size: 64
+  num_workers: 4
+  ignore_label: 0
+model:
+  name: spectralformer_patchwise
+  band_group_size: 9
+  band_group_stride: 1
+  embed_dim: 32
+  depth: 5
+  num_heads: 4
+  mlp_ratio: 0.25
+  dropout: 0.1
+  attn_dropout: 0.0
+  use_caf: true
+  use_gse: true
+  caf_per_channel: false
+  use_gaussian_bias: false
+  gaussian_init_sigma: 1.0
+  num_classes: 16
+  trm_inner_steps: 6
+  trm_outer_steps: 3
+  trm_tiny_depth: 1
+  trm_detach_states: true
+  trm_deep_supervision: true
+optim:
+  optimizer: adam
+  lr: 0.0005
+  weight_decay: 0.005
+  momentum: 0.9
+  scheduler: step
+  step_size: 140
+  step_gamma: 0.9
+  warmup_epochs: 0
+trainer:
+  max_epochs: 300
+  accelerator: auto
+  devices: 1
+  precision: 32
+  deterministic: true
+  gradient_clip_val: 0.0
+  log_every_n_steps: 10
+  early_stopping_patience: 300
+  test_every_epoch: false
+  monitor_metric: val_loss
+  mode: min
+mlflow:
+  tracking_uri: ./mlruns
+  experiment_name: Repro IP
+  run_name: Spatialspectralformer
+data_infer:
+  module: IP
+  cube: /home/mariulie/HSI_data/Indian_pines_corrected.mat
+  labels: /home/mariulie/HSI_data/Indian_pines_gt.mat
+infer:
+  tracking_uri: ./mlruns
+  # ckpt_path overrides MLflow lookup; else resolve from experiment_id/run_id
+  experiment_id: 435934826684972883
+  run_id: af9f20b717014c398f3733704c68c1a2
+  checkpoint: null
+  experiment_name: Fix CM
+  run_name: V3 best
+  batch_size: 256
+  num_workers: 4
+  use_threshold: false
+cross_validation:
+  enabled: false
+tuning:
+  trial_number: 36

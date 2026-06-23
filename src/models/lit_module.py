@@ -24,7 +24,6 @@ from src.models.spectralformer_qxx import SpectralFormerQXX, SpectralFormerQXX_a
 from src.models.spectralformer_trm import SpectralFormerTRM, SpectralFormerTRM_average, SpectralFormerTRM_reduction
 from src.models.spectralformer_trm_qxx import SpectralFormerTRMxQXX, SpectralFormerTRMxQXX_reduction, SpectralFormerTRMxQXX_average
 from src.utils.metrics import all_metrics, average_accuracy, kappa, overall_accuracy, per_class_accuracy, soft_nll, soft_ece
-from src.models.ViT import ViT
 
 class _GradReverse(torch.autograd.Function):
     """Gradient reversal layer for adversarial domain adaptation."""
@@ -73,7 +72,6 @@ MODEL_REGISTRY = {
     "spectralformer_trm_qxx_reduction": SpectralFormerTRMxQXX_reduction,
     "spectralformer_qxx_average": SpectralFormerQXX_average,
     "spectralformer_qxx_reduction":SpectralFormerQXX_reduction,
-    "vit": ViT, 
 }
 
 
@@ -166,21 +164,6 @@ def _build_model(model_cfg, num_bands: int, num_classes: int) -> nn.Module:
                 else None
             ),
             fusion=str(getattr(model_cfg, "fusion", "concat")),
-        )
-    if cls is ViT:
-        ps = int(getattr(model_cfg, "patch_size", 7))
-        kwargs = dict(
-            image_size=ps,
-            near_band=int(model_cfg.band_group_stride),
-            num_patches=num_bands,
-            num_classes=num_classes,
-            dim=int(model_cfg.embed_dim),
-            depth=int(model_cfg.depth),
-            heads=int(model_cfg.num_heads),
-            mlp_dim=int(float(model_cfg.embed_dim) * float(model_cfg.mlp_ratio)),
-            dropout=float(model_cfg.dropout),
-            emb_dropout=float(model_cfg.attn_dropout),
-            mode="CAF" if bool(model_cfg.use_caf) else "ViT",
         )
     return cls(**kwargs)
 

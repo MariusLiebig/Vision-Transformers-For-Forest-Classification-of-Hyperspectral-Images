@@ -8,6 +8,15 @@ tracking via MLflow. Three datasets are supported out of the box:
 * **Drone** — drone-acquired hyperspectral cubes (`.npy` cubes + labels)
 * **Hypso** — HYPSO satellite cubes with soft (fractional) labels (`.npy`)
 
+The repo also ships a **labeling pipeline** under [labeling/](labeling/) for
+producing the Drone and HYPSO label maps used above — an interactive painting
+tool for Drone scenes and a forest/land-cover soft-label generator for HYPSO.
+See [Labeling pipeline](#labeling-pipeline) below.
+
+> **Model naming note:** the model names used in this repo (via `model.name`)
+> do **not** match the names used in the master's thesis. See
+> [Model naming](#model-naming-thesis-vs-code) for the mapping.
+
 Each dataset has its own config file at the repo root: [config_IP.yaml](config_IP.yaml),
 [config_Drone.yaml](config_Drone.yaml), [config_Hypso.yaml](config_Hypso.yaml)
 (plus [config_Drone_soft.yaml](config_Drone_soft.yaml) for soft-labelled Drone
@@ -107,7 +116,29 @@ The model variant is selected via `model.name`; see `MODEL_REGISTRY` in
 [src/models/lit_module.py](src/models/lit_module.py) for all available names
 (e.g. `spectralformer`, `spectralformer_patchwise`,
 `spectralformer_patchwise_v3`, `spectralformer_qxx`, `spectralformer_trm`,
-`spectralformer_trm_qxx`, `vit`, ...).
+`spectralformer_trm_qxx`, ...).
+
+### Model naming (thesis vs. code)
+
+The model names used in the code (the `model.name` values above) do **not**
+match the names used in the master's thesis. The mapping is:
+
+| Thesis name              | `model.name` in this repo       |
+| ------------------------ | ------------------------------- |
+| SpatialSpectralFormer    | `spectralformer_patchwise`      |
+| Gaussian-Reduction model | `spectralformer_patchwise_v3`   |
+
+The **QXX** and **TRM** models (and their variants) use the same names in the
+thesis and in the code — e.g. `spectralformer_qxx`, `spectralformer_trm`,
+`spectralformer_trm_qxx`, and their `_average` / `_reduction` variants.
+
+The **Gaussian bias** in the attention head is toggled from the config files
+rather than by picking a separate model — set `model.use_gaussian_bias: true`
+(and tune `model.gaussian_init_sigma`) on any of the above models to enable it.
+
+[src/models/spectralformer.py](src/models/spectralformer.py) contains
+additional models that were **not** used or described in the thesis; they were
+tested but did not produce results worth reporting.
 
 ### Cross-validation
 
@@ -179,6 +210,47 @@ the config, with the `run_name` as the run's display name.
 To point a run at a shared/remote tracking server instead of the local file
 store, set `mlflow.tracking_uri` (and `infer.tracking_uri`) to that server's
 URL, e.g. `http://my-mlflow-server:5000`.
+
+## Labeling pipeline
+
+The label maps that feed the Drone and HYPSO datasets are produced by the tools
+under [labeling/](labeling/).
+
+### Drone — interactive painting tool
+
+[labeling/Drone/label_tool.py](labeling/Drone/label_tool.py) is an interactive
+pixel-labeling tool for a raw HSI cube. It opens a matplotlib window (served in
+the browser via WebAgg) where you paint class labels onto a scene by
+clicking/dragging:
+
+* Switch the background between a CIR false-colour composite, NDVI, and a
+  single grayscale band.
+* Pick a class from the radio buttons (agriculture, vegetation, water, road,
+  pine, deciduous, spruce, marsh, logging field; class `0` is *unlabeled*).
+* Left-click to paint, right-click to erase.
+
+Labels are written to the output directory as a `uint8` `.npy` array
+(`0 = unlabeled`), a transparent overlay PNG, and a JSON legend — on *Save* and
+automatically when the window is closed. Defaults can be overridden via CLI
+flags:
+
+```bash
+python labeling/Drone/label_tool.py --hdr /path/to/scene.hdr --band 145 \
+    --rows 28000 28745 --out-dir labels_out
+```
+
+### HYPSO — soft-label generator
+
+[labeling/HYPSO/get_labels.py](labeling/HYPSO/get_labels.py) generates a
+per-pixel **soft-label** tensor for a single HYPSO-1 scene by combining the
+NIBIO SR16 forest rasters, the AR50 land-cover layer, and the HYPSO cloud mask.
+The output is a soft-label tensor of shape `(H, W, 11)` whose channels are
+fractional class masses (spruce, pine, deciduous, water, cloud, city,
+agriculture, other vegetation, marsh, glacier, unclassified):
+
+```bash
+python labeling/HYPSO/get_labels.py --scene_name <folder/scene_id>
+```
 
 ## Other utilities
 
